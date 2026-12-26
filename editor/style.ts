@@ -17,6 +17,9 @@ button.link{border:0;padding:0;background:none;text-decoration:underline;text-un
 .bar label{display:flex;align-items:center;gap:6px;color:var(--orca-muted-foreground);font-size:13px}
 .bar select{max-width:190px;color:var(--orca-foreground)}
 .grow{flex:1}
+.boards{display:flex;flex-direction:column;gap:8px;width:min(520px,100%);text-align:left}
+.boards .choice{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 14px;border-radius:8px;text-align:left}
+.boards .choice span{font-size:12px;overflow-wrap:anywhere}
 .view{flex:1;min-height:0;overflow:auto}
 .board{display:flex;gap:14px;padding:16px 20px;min-height:100%}
 .column{flex:1 0 190px;max-width:320px;border-radius:10px;padding:10px;background:color-mix(in srgb,var(--orca-muted) 55%,transparent)}

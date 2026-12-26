@@ -75,6 +75,7 @@ let loadError = ''
 async function load(): Promise<void> {
   try {
     const next = await request('board.load', {
+      // An empty id keeps the list to choose from on screen.
       ...(board ? { workspaceId: board.place.id, rev: board.rev } : {}),
       all
     })
@@ -240,6 +241,17 @@ function renderBar(): void {
     filters[name] = value
     render()
   }
+  const groups = ([['project', t('Projects', '프로젝트')], ['bot', t('Bots', '봇')]] as const).flatMap(([kind, label]) => {
+    const rows = places.filter((row) => row.kind === kind && (row.board || row.id === place.id))
+    return rows.length ? [h('optgroup', { label }, ...rows.map((row) => h('option', { value: row.id, title: row.path }, row.label)))] : []
+  })
+  const from = h('select', {}, ...(place.id ? [] : [h('option', { value: '' }, t('Choose…', '고르기…'))]), ...groups)
+  from.value = place.id
+  from.onchange = () => void choose(from.value)
+  if (!place.id) {
+    bar.replaceChildren(h('h1', {}, 'Task Docs'), h('span', { className: 'grow' }), h('label', {}, t('Board from', '보드 위치'), from))
+    return
+  }
   bar.replaceChildren(
     h('h1', {}, t(`${project} task board`, `${project} 작업 보드`)),
     picker(t('Group', '묶기'), group, [['status', t('By status', '상태별')], ['parent', t('By main task', '큰 작업별')]], (value) => {
@@ -251,13 +263,27 @@ function renderBar(): void {
     picker(t('Agent', '담당'), filters.agent, any(agents), pick('agent')),
     picker(t('Main task', '큰 작업'), filters.parent, any(parents), pick('parent')),
     h('span', { className: 'grow' }),
-    picker(t('Board from', '보드 위치'), place.id, places.map(({ id, label }) => [id, label]), async (workspaceId) => {
-      board = { ...board!, place: { id: workspaceId, label: '' }, rev: '' }
-      trail = [null] // Those documents are of the other place.
-      step = 0
-      await request('place.set', { workspaceId }).catch((error) => toast(reason(error)))
-      void refresh()
-    })
+    h('label', {}, t('Board from', '보드 위치'), from)
+  )
+}
+
+async function choose(workspaceId: string): Promise<void> {
+  board = { ...board!, place: { ...board!.place, id: workspaceId }, rev: '' }
+  trail = [null] // Those documents are of the other place.
+  step = 0
+  await request('place.set', { workspaceId }).catch((error) => toast(reason(error)))
+  await refresh()
+}
+
+/** The boards there are, to open with one press: shown when the place at hand has no tasks. */
+function chooser(): Child {
+  const boards = board!.places.filter((place) => place.board && place.id !== board!.place.id)
+  return (
+    boards.length > 0 &&
+    h('div', { className: 'boards' }, ...boards.map((place) =>
+      h('button', { type: 'button', className: 'choice', data: { id: place.id }, onclick: () => void choose(place.id) },
+        h('b', {}, place.label),
+        h('span', { className: 'muted' }, `${place.kind === 'bot' ? t('Bot', '봇') : t('Project', '프로젝트')} · ${place.path}`))))
   )
 }
 
@@ -471,7 +497,19 @@ function oldBox(): Child {
 function renderBoard(): void {
   const focused = (document.activeElement as HTMLElement | null)?.dataset?.id
   const [x, y] = [view.scrollLeft, view.scrollTop]
-  const { tasks, dir, exists: found } = board!
+  const { tasks, dir, exists: found, place } = board!
+  const others = found ? false : chooser()
+  if (others) {
+    view.replaceChildren(center(
+      place.id ? t('There is no tasks folder here. Choose a board:', '여기에는 tasks 폴더가 없습니다. 보드를 고르세요:') : t('Choose a board', '보드를 고르세요'),
+      others
+    ))
+    return
+  }
+  if (!place.id) {
+    view.replaceChildren(center(t('No boards yet', '아직 보드가 없습니다'), h('p', { className: 'muted' }, t('A project or a bot gets one when an agent creates a task file in its tasks folder.', '에이전트가 프로젝트나 봇의 tasks 폴더에 작업 파일을 만들면 보드가 생깁니다.'))))
+    return
+  }
   // A board with its own columns shows them even before the first task.
   if (tasks.length === 0 && board!.columnsVersion === '') {
     view.replaceChildren(

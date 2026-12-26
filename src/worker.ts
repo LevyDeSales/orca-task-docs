@@ -1,11 +1,13 @@
-import { join } from 'node:path'
+import { homedir } from 'node:os'
+import { join, sep } from 'node:path'
 import type { JsonValue, OrcaWorkerApi } from 'orca/worker'
 import { readAsset } from './assets'
-import { registerBoardEntry } from './board-entry'
-import { sameText } from './columns'
+import { LAST, NEXT, NEXT_MS, registerBoardEntry } from './board-entry'
+import { DEFAULT_COLUMNS, sameText } from './columns'
 import { deliver, type Delivery } from './delivery'
 import { count, setLang, t } from './lang'
-import type { Board, SavedEntry, Summary } from './protocol'
+import type { Board, Place, SavedEntry, Summary } from './protocol'
+import { findSources, hasTasks, isLocal, type Source, type Workspace as Row } from './sources'
 import {
   StoreError,
   addEntries,
@@ -25,11 +27,13 @@ import {
 } from './store'
 import { ID, RUN, choiceMeta, formLabel, metaLabel, parentOf, parseOptions, type Entry } from './tasks'
 
+/** `id` is the workspace a delivery opens its terminal in; a bot's board borrows one. */
 type Workspace = { id: string; path: string }
 type Where = {
   workspace: Workspace
-  project: string
-  places: { id: string; label: string }[]
+  /** The source shown; none while the owner still has to choose. */
+  source?: Source
+  places: Place[]
 }
 
 const MAX_ANSWER = 20_000
@@ -66,38 +70,83 @@ export default async function activate(orca: OrcaWorkerApi) {
   let lang = ''
   registerBoardEntry(orca)
 
-  async function locate(workspaceId?: string): Promise<Where> {
-    const [{ workspaces }, { projects }] = await Promise.all([
-      orca.host.call('workspace.list'),
-      orca.host.call('project.list')
-    ])
-    const start = workspaceId ?? (await orca.host.call('workspace.readContext'))?.workspaceId
-    const current = workspaces.find(({ id }) => id === start)
-    if (!current) {
+  /** The workspace in front, unless it is remote or there is none. */
+  async function current(workspaces: Row[]): Promise<Row | undefined> {
+    const id = (await orca.host.call('workspace.readContext'))?.workspaceId
+    return workspaces.find((row) => row.id === id && isLocal(row.hostId))
+  }
+
+  /** What choices are remembered under: the project in front. */
+  const memory = (row: Row) => `place:${row.projectId ?? row.id}`
+
+  /**
+   * What to show when the board does not say: what the button asked for, then what was chosen in
+   * this project, then its own tasks, then what was chosen last anywhere.
+   */
+  async function preferred(here: Row | undefined, sources: Source[]): Promise<string | undefined> {
+    const next = (await orca.storage.get(NEXT)) as { source: string; at: number } | null | undefined
+    if (next) {
+      await orca.storage.delete(NEXT)
+      if (Date.now() - next.at < NEXT_MS) {
+        return sources.find(({ id }) => id === next.source)?.id
+      }
+    }
+    const shown = async (key: string) => {
+      const id = await orca.storage.get(key)
+      return sources.find((source) => source.id === id && source.board)?.id
+    }
+    const own = here && [
+      sources.find((source) => source.projectId && source.projectId === here.projectId && source.original)?.path,
+      here.path
+    ].find((path) => path && hasTasks(path))
+    return (
+      (here && (await shown(memory(here)))) ??
+      (own ? (sources.find(({ path }) => path === own)?.id ?? here!.id) : await shown(LAST))
+    )
+  }
+
+  /** `wanted` is a source id; '' asks for the list alone, and nothing for the preferred one. */
+  async function locate(wanted?: string): Promise<Where> {
+    const { sources, workspaces, all } = await findSources(orca)
+    const here = await current(workspaces)
+    const id = wanted ?? (await preferred(here, sources))
+    let source = sources.find((candidate) => candidate.id === id)
+    if (!source && id) {
+      const row = all.find((candidate) => candidate.id === id)
+      if (!row) {
+        throw new StoreError('invalid_params', t('The workspace was not found.', '작업공간을 찾지 못했습니다.'))
+      }
+      if (!isLocal(row.hostId)) {
+        throw new StoreError('not_permitted', t('Remote workspaces are not supported yet.', '원격 작업공간은 아직 지원하지 않습니다.'))
+      }
+      // A worktree without a board of its own, chosen all the same.
+      source = { id: row.id, kind: 'project', label: row.name, path: row.path, projectId: row.projectId, original: false, board: false }
+    }
+    const home = homedir()
+    const place = ({ id, kind, label, path, board }: Source): Place => ({
+      id,
+      kind,
+      label,
+      board,
+      path: path === home || path.startsWith(home + sep) ? `~${path.slice(home.length)}` : path
+    })
+    return {
+      workspace: {
+        id: source?.kind === 'project' ? source.id : (here ?? workspaces[0])?.id ?? '',
+        path: source?.path ?? ''
+      },
+      source,
+      places: (source && !sources.includes(source) ? [...sources, source] : sources).map(place)
+    }
+  }
+
+  /** A request about a board always says which one. */
+  async function rootAt(workspaceId: unknown): Promise<Workspace> {
+    const { source, workspace } = await locate(String(workspaceId))
+    if (!source) {
       throw new StoreError('invalid_params', t('The workspace was not found.', '작업공간을 찾지 못했습니다.'))
     }
-    const local = (hostId: string | null) => hostId === null || hostId === 'local'
-    if (!local(current.hostId)) {
-      throw new StoreError('not_permitted', t('Remote workspaces are not supported yet.', '원격 작업공간은 아직 지원하지 않습니다.'))
-    }
-    const siblings = current.projectId
-      ? workspaces.filter((row) => row.projectId === current.projectId && local(row.hostId))
-      : [current]
-    const project = projects.find((row) => row.id === current.projectId && local(row.hostId))
-    const original = siblings.find((row) => row.path === project?.path)
-    let chosen = current
-    if (!workspaceId) {
-      const saved = await orca.storage.get(`place:${current.projectId}`)
-      chosen = siblings.find((row) => row.id === saved) ?? original ?? current
-    }
-    return {
-      workspace: chosen,
-      project: project?.name ?? current.name,
-      places: siblings.map((row) => ({
-        id: row.id,
-        label: row === original ? `${row.name} ${t('(original checkout)', '(원래 체크아웃)')}` : row.name
-      }))
-    }
+    return workspace
   }
 
   const keyOf = (root: string, id: string, entryId: string) => `${root}\n${id}\n${entryId}`
@@ -309,6 +358,26 @@ export default async function activate(orca: OrcaWorkerApi) {
 
   handle('board.load', async ({ workspaceId, rev, all = false }): Promise<Board> => {
     const where = await locate(workspaceId)
+    if (!where.source) {
+      const next = hashOf(JSON.stringify(where.places))
+      return rev === next
+        ? { rev: next, unchanged: true }
+        : {
+            rev: next,
+            unchanged: false,
+            place: { id: '', label: '', kind: 'project', board: false, path: '' },
+            places: where.places,
+            project: '',
+            dir: '',
+            exists: false,
+            tasks: [],
+            total: 0,
+            problems: [],
+            columns: DEFAULT_COLUMNS,
+            columnsVersion: '',
+            old: []
+          }
+    }
     const root = where.workspace.path
     const waiting = undelivered(root)
     const pending = new Set([...waiting.keys()].map((id) => parentOf(id)!))
@@ -327,9 +396,9 @@ export default async function activate(orca: OrcaWorkerApi) {
       ...listing,
       rev: next,
       unchanged: false,
-      place: where.places.find(({ id }) => id === where.workspace.id)!,
+      place: where.places.find(({ id }) => id === where.source!.id)!,
       places: where.places,
-      project: where.project,
+      project: where.source.label,
       columns: columns.columns,
       columnsVersion: columns.version,
       dir: join(root, 'tasks'),
@@ -346,22 +415,26 @@ export default async function activate(orca: OrcaWorkerApi) {
   })
 
   handle('place.set', async ({ workspaceId }) => {
-    const { workspaces } = await orca.host.call('workspace.list')
-    const row = workspaces.find(({ id }) => id === workspaceId)
-    if (row?.projectId) {
-      await orca.storage.set(`place:${row.projectId}`, row.id)
+    const { sources, workspaces } = await findSources(orca)
+    const id = String(workspaceId)
+    if (sources.some((source) => source.id === id) || workspaces.some((row) => row.id === id)) {
+      const here = await current(workspaces)
+      if (here) {
+        await orca.storage.set(memory(here), id)
+      }
+      await orca.storage.set(LAST, id)
     }
     return { ok: true }
   })
 
   handle('columns.set', async ({ workspaceId, from, columns }) => {
-    const root = (await locate(String(workspaceId))).workspace.path
+    const root = (await rootAt(workspaceId)).path
     const saved = writeColumns(root, String(from), columns)
     return { columns: saved.columns, version: saved.version }
   })
 
   handle('doc.get', async ({ workspaceId, id }) => {
-    const root = (await locate(String(workspaceId))).workspace.path
+    const root = (await rootAt(workspaceId)).path
     const { text, entries, ...task } = loadTask(root, id)
     return {
       ...task,
@@ -371,14 +444,14 @@ export default async function activate(orca: OrcaWorkerApi) {
   })
 
   handle('asset.get', async ({ workspaceId, id, path, offset }) =>
-    readAsset((await locate(String(workspaceId))).workspace.path, id, String(path), offset)
+    readAsset((await rootAt(workspaceId)).path, id, String(path), offset)
   )
 
   handle('field.set', async ({ workspaceId, id, key, from, to }) => {
     if (!['title', 'status', 'agent', 'tags'].includes(key)) {
       throw new StoreError('invalid_params', t('This property cannot be changed.', '바꿀 수 없는 속성입니다.'))
     }
-    const root = (await locate(String(workspaceId))).workspace.path
+    const root = (await rootAt(workspaceId)).path
     changeField(root, id, key, String(from), String(to))
     // A record for the case where an agent later overwrites the file from an older copy.
     try {
@@ -400,7 +473,7 @@ export default async function activate(orca: OrcaWorkerApi) {
         throw new StoreError('invalid_params', t('Please write something.', '내용을 적어 주세요.'))
       }
     }
-    const { workspace } = await locate(String(workspaceId))
+    const workspace = await rootAt(workspaceId)
     const describe = () => {
       const task = loadTask(workspace.path, id)
       return answers.map((given) => ({
@@ -443,7 +516,7 @@ export default async function activate(orca: OrcaWorkerApi) {
   })
 
   handle('answer.retry', async ({ workspaceId, id, entryId }) => {
-    const { workspace } = await locate(String(workspaceId))
+    const workspace = await rootAt(workspaceId)
     const entry = loadTask(workspace.path, id).entries.find((candidate) => candidate.id === entryId)
     if (!entry || entry.kind === 'change') {
       throw new StoreError('invalid_params', t('The saved answer was not found.', '저장된 답을 찾지 못했습니다.'))

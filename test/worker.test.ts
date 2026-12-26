@@ -13,14 +13,18 @@ import { OLD_AFTER, OLD_ROUNDS } from '../src/worker'
 setLang('ko')
 const RUN = 'run_000000000000'
 let root = ''
+const HOME = process.env.HOME
 beforeEach(() => {
   root = fs.mkdtempSync(join(tmpdir(), "task-docs-it's-"))
   fs.cpSync(join(import.meta.dirname, 'fixtures/tasks'), join(root, 'tasks'), { recursive: true })
   fs.mkdirSync(join(root, 'bin'))
+  // Bots are read from the home folder: never the real one.
+  process.env.HOME = root
 })
 afterEach(() => {
   setLang('ko')
   fs.rmSync(root, { recursive: true, force: true })
+  process.env.HOME = HOME
 })
 
 /** Stands in for the orca CLI inside the terminal: records its arguments, then answers. */

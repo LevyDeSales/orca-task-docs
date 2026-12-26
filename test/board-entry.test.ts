@@ -8,14 +8,18 @@ import * as main from '../src/worker'
 
 let root = ''
 let feature = ''
+const HOME = process.env.HOME
 beforeEach(() => {
   root = fs.mkdtempSync(join(tmpdir(), 'task-docs-entry-'))
   feature = fs.mkdtempSync(join(tmpdir(), 'task-docs-entry-wt-'))
+  // Bots are read from the home folder: never the real one.
+  process.env.HOME = root
 })
 afterEach(() => {
   setLang('ko')
   fs.rmSync(root, { recursive: true, force: true })
   fs.rmSync(feature, { recursive: true, force: true })
+  process.env.HOME = HOME
 })
 
 function setup(current: string | null = 'w1', storage: Record<string, any> = {}) {

@@ -4,7 +4,16 @@ import type { ColumnDef } from './columns'
 import type { Delivery } from './delivery'
 import type { EditableKey, Entry, EntryKind, Question } from './tasks'
 
-export type Place = { id: string; label: string }
+/** Somewhere a board can be shown from. `id` is a workspace id, or `bot:` and a folder name. */
+export type Place = {
+  id: string
+  label: string
+  kind: 'project' | 'bot'
+  /** There are tasks to show. */
+  board: boolean
+  /** Shortened, to tell two boards of one name apart. */
+  path: string
+}
 type Lang = { lang?: string }
 export type Where = Lang & { workspaceId: string }
 

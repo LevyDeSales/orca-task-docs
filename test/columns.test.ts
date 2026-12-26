@@ -13,12 +13,18 @@ import { OLD_AFTER } from '../src/worker'
 setLang('en')
 let root = ''
 const file = () => join(root, 'tasks/columns.json')
+const HOME = process.env.HOME
 beforeEach(() => {
   setLang('en')
   root = fs.mkdtempSync(join(tmpdir(), 'task-docs-columns-'))
   fs.mkdirSync(join(root, 'tasks'))
+  // Bots are read from the home folder: never the real one.
+  process.env.HOME = root
 })
-afterEach(() => fs.rmSync(root, { recursive: true, force: true }))
+afterEach(() => {
+  process.env.HOME = HOME
+  fs.rmSync(root, { recursive: true, force: true })
+})
 
 const PIPELINE: ColumnDef[] = [
   { status: 'Ideas' },

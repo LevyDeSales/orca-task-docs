@@ -2,7 +2,7 @@
 
 English | [한국어](README.ko.md)
 
-> **This is a fork** of [sciencemj/orca-task-docs](https://github.com/sciencemj/orca-task-docs). It adds [columns of your own](#columns) (proposed upstream in [pull request #1](https://github.com/sciencemj/orca-task-docs/pull/1)) and a **Task Docs** button in the status bar that opens the board. The button asks for one access more than the original, `workspace:write`: see [Access](#access). If you have the original installed, disable it first: both open `.taskboard` files.
+> **This is a fork** of [sciencemj/orca-task-docs](https://github.com/sciencemj/orca-task-docs). It adds [columns of your own](#columns) (proposed upstream in [pull request #1](https://github.com/sciencemj/orca-task-docs/pull/1)) a **Task Docs** button in the status bar that opens the board, and a [choice of board](#choose-a-board) across your projects and bots. The button asks for one access more than the original, `workspace:write`: see [Access](#access). If you have the original installed, disable it first: both open `.taskboard` files.
 
 An [Orca](https://www.onorca.dev) plugin that shows the Markdown task files in your repository as a kanban board and as documents. Agents write tasks and questions as plain files. You answer in the board, the answer is saved next to the task, and the orchestrator is told right away.
 
@@ -44,7 +44,7 @@ The board is in Korean when Orca is, and in English otherwise.
 
 ## Access
 
-Task Docs is a `trusted-worker` plugin: it runs its own code with your user account's access to the computer. It uses that to read and write files in `tasks/`, and to open a short background terminal that runs `orca orchestration send` to deliver your answer. It has no analytics and makes no network requests of its own. Opening a board from the status bar uses the permission to open workspaces and files in Orca (`workspace:write`); it does nothing else with it. So that the button can answer, the plugin's background process runs while the plugin is enabled.
+Task Docs is a `trusted-worker` plugin: it runs its own code with your user account's access to the computer. It uses that to read and write files in `tasks/`, and to open a short background terminal that runs `orca orchestration send` to deliver your answer. To list the boards you can choose from, it looks for a `tasks` folder in each of your workspaces and in each Orca bot folder (`~/.orca/bots`, where it also reads the name in `bot.json`). It has no analytics and makes no network requests of its own. Opening a board from the status bar uses the permission to open workspaces and files in Orca (`workspace:write`); it does nothing else with it. So that the button can answer, the plugin's background process runs while the plugin is enabled.
 
 ## Open a board
 
@@ -54,9 +54,9 @@ Task Docs is a `trusted-worker` plugin: it runs its own code with your user acco
    orca plugin dev load .
    ```
 
-2. Press **Task Docs** in the status bar, at the bottom of Orca's window. It opens the board of the project you are in; **Task Docs: open the task board** in the command palette does the same.
+2. Press **Task Docs** in the status bar, at the bottom of Orca's window. It opens the board file of the project you are in; **Task Docs: open the task board** in the command palette does the same.
 
-   It takes a `.taskboard` file at the top of the current workspace (`board.taskboard` first), or else of the original checkout, and shows that workspace. If there is none, the button reads **Task Docs: create board?**: press it again within 10 seconds to create an empty board file named after the board's title, such as `my-project task board.taskboard`. Nothing is created by the first press.
+   It takes a `.taskboard` file at the top of the current workspace (`board.taskboard` first), or else of the original checkout, and shows that workspace. If there is none and the project has no tasks, the button goes to a board file in another project, switching to it, and shows the board you chose last (or the [list](#choose-a-board)). Nothing is written. Otherwise the button reads **Task Docs: create board?**: press it again within 10 seconds to create an empty board file named after the board's title, such as `my-project task board.taskboard`. Nothing is created by the first press.
 
    By hand it works too: create an empty file whose name ends in `.taskboard`, and open it in Orca. Its content is never used.
 
@@ -68,7 +68,16 @@ Task Docs is a `trusted-worker` plugin: it runs its own code with your user acco
 
 The **+** menu names its new board `untitled.taskboard`: Orca chooses that name and a plugin cannot. You can rename the file; its content is never used.
 
-From any worktree, the board shows `tasks/` in the project's original checkout. **Board from**, at the top right, changes that.
+## Choose a board
+
+**Board from**, at the top right, lists every project and Orca bot that has tasks. Pick one and the board shows it; answers and changes are saved in that folder. You do not need a board file there.
+
+What you see when the board opens:
+
+1. what you chose last in the project you are in;
+2. else the tasks of that project (its original checkout, from any worktree);
+3. else what you chose last anywhere;
+4. else a list of the boards, to open with one press.
 
 To look around first, open [examples/board.taskboard](examples/board.taskboard) with the `examples` folder as its own project.
 
@@ -261,6 +270,7 @@ There is nothing to install. The Markdown parser, [marked](https://github.com/ma
 | `src/delivery.ts` | Delivery through Orca |
 | `src/worker.ts` | Requests from the board |
 | `src/board-entry.ts` | The status bar button and the palette command |
+| `src/sources.ts` | The projects and bots that have a board |
 | `src/markdown.ts` | Markdown to safe elements |
 | `src/assets.ts` | Images and HTML files a document names |
 | `src/visual.ts` | The sandbox for HTML pages |
