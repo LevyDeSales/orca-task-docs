@@ -2,6 +2,8 @@
 
 [English](README.md) | 한국어
 
+> **이 저장소는** [sciencemj/orca-task-docs](https://github.com/sciencemj/orca-task-docs)**의 포크입니다.** 직접 만드는 열([원본 저장소에 올린 PR #1](https://github.com/sciencemj/orca-task-docs/pull/1))과, 보드를 여는 상태 표시줄의 **Task Docs** 버튼을 더했습니다. 버튼 때문에 원본보다 권한 `workspace:write`가 하나 더 필요합니다. 원본이 설치되어 있으면 먼저 끄세요. 둘 다 `.taskboard` 파일을 엽니다.
+
 작업 문서를 저장소 안의 마크다운 파일로 두고, Orca 안에서 칸반 보드와 문서로 보면서 결정과 의견을 남기는 Orca 플러그인입니다. 남긴 답은 파일에 저장되고 오케스트레이터에게 바로 전달됩니다.
 
 상태: 첫 버전. Orca 1.4.319에서 만들었고 1.4.259 이상이 필요합니다. 설계와 확인 범위는 [docs/design.md](docs/design.md)에 있습니다.
@@ -54,7 +56,7 @@
 
 2. Orca 창 아래 상태 표시줄의 **Task Docs**를 누릅니다. 지금 있는 프로젝트의 보드가 열립니다. 명령 팔레트의 **Task Docs: open the task board**도 같습니다.
 
-   현재 작업공간 최상위의 `.taskboard` 파일(`board.taskboard` 우선), 없으면 원래 체크아웃의 파일을 열고 그 작업공간을 보여 줍니다. 둘 다 없으면 버튼이 **Task Docs: 보드 만들기?**로 바뀝니다. 10초 안에 한 번 더 누르면 빈 `board.taskboard`를 만듭니다. 처음 누를 때는 아무것도 만들지 않습니다.
+   현재 작업공간 최상위의 `.taskboard` 파일(`board.taskboard` 우선), 없으면 원래 체크아웃의 파일을 열고 그 작업공간을 보여 줍니다. 둘 다 없으면 버튼이 **Task Docs: 보드 만들기?**로 바뀝니다. 10초 안에 한 번 더 누르면 보드 제목을 딴 빈 파일(예: `my-project 작업 보드.taskboard`)을 만듭니다. 처음 누를 때는 아무것도 만들지 않습니다.
 
    직접 해도 됩니다. 이름이 `.taskboard`로 끝나는 빈 파일을 만들고 Orca에서 엽니다. 내용은 쓰이지 않습니다.
 
@@ -63,6 +65,8 @@
    ```
 
    탭의 `+` 메뉴에서 "Task board"를 골라도 됩니다.
+
+**+** 메뉴로 만든 새 보드의 이름은 `untitled.taskboard`입니다. 이 이름은 Orca가 정하며 플러그인이 바꿀 수 없습니다. 파일 이름은 직접 바꿔도 됩니다.
 
 어느 worktree에서 열어도 기본으로 프로젝트의 원래 체크아웃에 있는 `tasks/`를 보여 줍니다. 오른쪽 위 "보드 위치"에서 바꿀 수 있습니다.
 

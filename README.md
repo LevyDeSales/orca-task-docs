@@ -2,6 +2,8 @@
 
 English | [한국어](README.ko.md)
 
+> **This is a fork** of [sciencemj/orca-task-docs](https://github.com/sciencemj/orca-task-docs). It adds [columns of your own](#columns) (proposed upstream in [pull request #1](https://github.com/sciencemj/orca-task-docs/pull/1)) and a **Task Docs** button in the status bar that opens the board. The button asks for one access more than the original, `workspace:write`: see [Access](#access). If you have the original installed, disable it first: both open `.taskboard` files.
+
 An [Orca](https://www.onorca.dev) plugin that shows the Markdown task files in your repository as a kanban board and as documents. Agents write tasks and questions as plain files. You answer in the board, the answer is saved next to the task, and the orchestrator is told right away.
 
 ![The task board: columns by status, with one decision and three questions waiting](images/cover.png)
@@ -54,7 +56,7 @@ Task Docs is a `trusted-worker` plugin: it runs its own code with your user acco
 
 2. Press **Task Docs** in the status bar, at the bottom of Orca's window. It opens the board of the project you are in; **Task Docs: open the task board** in the command palette does the same.
 
-   It takes a `.taskboard` file at the top of the current workspace (`board.taskboard` first), or else of the original checkout, and shows that workspace. If there is none, the button reads **Task Docs: create board?**: press it again within 10 seconds to create an empty `board.taskboard`. Nothing is created by the first press.
+   It takes a `.taskboard` file at the top of the current workspace (`board.taskboard` first), or else of the original checkout, and shows that workspace. If there is none, the button reads **Task Docs: create board?**: press it again within 10 seconds to create an empty board file named after the board's title, such as `my-project task board.taskboard`. Nothing is created by the first press.
 
    By hand it works too: create an empty file whose name ends in `.taskboard`, and open it in Orca. Its content is never used.
 
@@ -63,6 +65,8 @@ Task Docs is a `trusted-worker` plugin: it runs its own code with your user acco
    ```
 
    You can also pick "Task board" from the `+` menu of the tabs.
+
+The **+** menu names its new board `untitled.taskboard`: Orca chooses that name and a plugin cannot. You can rename the file; its content is never used.
 
 From any worktree, the board shows `tasks/` in the project's original checkout. **Board from**, at the top right, changes that.
 

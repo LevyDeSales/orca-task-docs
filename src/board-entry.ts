@@ -7,16 +7,26 @@ import { setLang, t } from './lang'
 export const OPEN_COMMAND = 'board.open'
 export const ITEM = 'open-board'
 export const BOARD_FILE = 'board.taskboard'
+const SUFFIX = '.taskboard'
 /** A second press within this long creates the board the first press offered. */
 export const CONFIRM_MS = 10_000
 const LABEL = 'Task Docs'
+
+/** A new board's file name: the title the board shows, without what a file name cannot hold. */
+export function boardFileName(project: string): string {
+  const safe = [...project.replace(/[\\/:*?"<>|\p{Cc}]+/gu, ' ').replace(/\s+/g, ' ').replace(/^[. ]+/, '').trim()]
+    .slice(0, 60)
+    .join('')
+    .trim()
+  return safe ? `${safe} ${t('task board', '작업 보드')}${SUFFIX}` : BOARD_FILE
+}
 
 /** The board file at the top of a workspace; `board.taskboard` wins over other names. */
 export function findBoard(root: string): string | undefined {
   let names: string[]
   try {
     names = readdirSync(root, { withFileTypes: true })
-      .filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith('.taskboard'))
+      .filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith(SUFFIX))
       .map((entry) => entry.name)
       .sort()
   } catch {
@@ -75,17 +85,19 @@ export function registerBoardEntry(orca: OrcaWorkerApi): void {
         return undefined
       }
     }
+    // The same words the board shows at its top.
+    const name = boardFileName(project?.name ?? here.name)
     if (offer?.workspaceId === here.id) {
       // `wx`: never over a file that appeared in the meantime.
-      writeFileSync(join(here.path, BOARD_FILE), '', { flag: 'wx' })
+      writeFileSync(join(here.path, name), '', { flag: 'wx' })
       await reset()
-      await orca.host.call('editor.open', { workspaceId: here.id, path: BOARD_FILE })
+      await orca.host.call('editor.open', { workspaceId: here.id, path: name })
       return undefined
     }
     await reset()
     const hint = t(
-      `No board in this project. Press again to create ${BOARD_FILE}.`,
-      `이 프로젝트에는 보드가 없습니다. 한 번 더 누르면 ${BOARD_FILE}를 만듭니다.`
+      `No board in this project. Press again to create "${name}".`,
+      `이 프로젝트에는 보드가 없습니다. 한 번 더 누르면 "${name}" 파일을 만듭니다.`
     )
     offer = { workspaceId: here.id, timer: setTimeout(() => void reset(), CONFIRM_MS) }
     offer.timer.unref?.()
