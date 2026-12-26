@@ -42,7 +42,7 @@ The board is in Korean when Orca is, and in English otherwise.
 
 ## Access
 
-Task Docs is a `trusted-worker` plugin: it runs its own code with your user account's access to the computer. It uses that to read and write files in `tasks/`, and to open a short background terminal that runs `orca orchestration send` to deliver your answer. It has no analytics and makes no network requests of its own.
+Task Docs is a `trusted-worker` plugin: it runs its own code with your user account's access to the computer. It uses that to read and write files in `tasks/`, and to open a short background terminal that runs `orca orchestration send` to deliver your answer. It has no analytics and makes no network requests of its own. Opening a board from the status bar uses the permission to open workspaces and files in Orca (`workspace:write`); it does nothing else with it. So that the button can answer, the plugin's background process runs while the plugin is enabled.
 
 ## Open a board
 
@@ -52,7 +52,11 @@ Task Docs is a `trusted-worker` plugin: it runs its own code with your user acco
    orca plugin dev load .
    ```
 
-2. Create an empty file whose name ends in `.taskboard` in your project, and open it in Orca. Its content is never used.
+2. Press **Task Docs** in the status bar, at the bottom of Orca's window. It opens the board of the project you are in; **Task Docs: open the task board** in the command palette does the same.
+
+   It takes a `.taskboard` file at the top of the current workspace (`board.taskboard` first), or else of the original checkout, and shows that workspace. If there is none, the button reads **Task Docs: create board?**: press it again within 10 seconds to create an empty `board.taskboard`. Nothing is created by the first press.
+
+   By hand it works too: create an empty file whose name ends in `.taskboard`, and open it in Orca. Its content is never used.
 
    ```sh
    touch board.taskboard
@@ -252,6 +256,7 @@ There is nothing to install. The Markdown parser, [marked](https://github.com/ma
 | `src/store.ts` | File access, path checks, conflict handling |
 | `src/delivery.ts` | Delivery through Orca |
 | `src/worker.ts` | Requests from the board |
+| `src/board-entry.ts` | The status bar button and the palette command |
 | `src/markdown.ts` | Markdown to safe elements |
 | `src/assets.ts` | Images and HTML files a document names |
 | `src/visual.ts` | The sandbox for HTML pages |

@@ -39,6 +39,21 @@
   "pluginApi": 1,
   "main": "src/worker.ts",
   "contributes": {
+    "commands": [
+      {
+        "id": "board.open",
+        "title": "Task Docs: open the task board"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "open-board",
+        "text": "Task Docs",
+        "icon": "layers",
+        "tooltip": "Open the task board",
+        "command": "board.open"
+      }
+    ],
     "customEditors": [
       {
         "id": "board",
@@ -61,6 +76,9 @@
   "capabilities": [
     {
       "kind": "workspace:read"
+    },
+    {
+      "kind": "workspace:write"
     },
     {
       "kind": "terminal:send"

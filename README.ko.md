@@ -52,7 +52,11 @@
    orca plugin dev load .
    ```
 
-2. 프로젝트에 이름이 `.taskboard`로 끝나는 빈 파일을 하나 만들고 Orca에서 엽니다. 내용은 쓰이지 않습니다.
+2. Orca 창 아래 상태 표시줄의 **Task Docs**를 누릅니다. 지금 있는 프로젝트의 보드가 열립니다. 명령 팔레트의 **Task Docs: open the task board**도 같습니다.
+
+   현재 작업공간 최상위의 `.taskboard` 파일(`board.taskboard` 우선), 없으면 원래 체크아웃의 파일을 열고 그 작업공간을 보여 줍니다. 둘 다 없으면 버튼이 **Task Docs: 보드 만들기?**로 바뀝니다. 10초 안에 한 번 더 누르면 빈 `board.taskboard`를 만듭니다. 처음 누를 때는 아무것도 만들지 않습니다.
+
+   직접 해도 됩니다. 이름이 `.taskboard`로 끝나는 빈 파일을 만들고 Orca에서 엽니다. 내용은 쓰이지 않습니다.
 
    ```sh
    touch board.taskboard
@@ -61,6 +65,8 @@
    탭의 `+` 메뉴에서 "Task board"를 골라도 됩니다.
 
 어느 worktree에서 열어도 기본으로 프로젝트의 원래 체크아웃에 있는 `tasks/`를 보여 줍니다. 오른쪽 위 "보드 위치"에서 바꿀 수 있습니다.
+
+상태 표시줄에서 보드를 열 때는 Orca에서 작업공간과 파일을 여는 권한(`workspace:write`)을 쓰며, 그 밖의 일에는 쓰지 않습니다. 버튼이 응답할 수 있도록 플러그인이 켜져 있는 동안 백그라운드 프로세스가 실행됩니다.
 
 ## 열
 
@@ -247,6 +253,7 @@ orca plugin test .
 | `src/store.ts` | 파일 접근, 경로 검사, 충돌 방지 |
 | `src/delivery.ts` | Orca 메시지 전달 |
 | `src/worker.ts` | 화면의 요청 처리 |
+| `src/board-entry.ts` | 상태 표시줄 버튼과 팔레트 명령 |
 | `src/markdown.ts` | 마크다운을 안전한 요소로 바꾸기 |
 | `src/assets.ts` | 문서가 가리키는 이미지와 HTML 파일 읽기 |
 | `src/visual.ts` | HTML 화면을 격리하는 틀 |

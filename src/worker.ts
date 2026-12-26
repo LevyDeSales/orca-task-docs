@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import type { JsonValue, OrcaWorkerApi } from 'orca/worker'
 import { readAsset } from './assets'
+import { registerBoardEntry } from './board-entry'
 import { sameText } from './columns'
 import { deliver, type Delivery } from './delivery'
 import { count, setLang, t } from './lang'
@@ -62,6 +63,8 @@ export default async function activate(orca: OrcaWorkerApi) {
   const roots = new Map<string, Root>()
   let latest: { rev: string; tasks: Summary[] } = { rev: '', tasks: [] }
   let queue: Promise<unknown> = Promise.resolve()
+  let lang = ''
+  registerBoardEntry(orca)
 
   async function locate(workspaceId?: string): Promise<Where> {
     const [{ workspaces }, { projects }] = await Promise.all([
@@ -289,6 +292,10 @@ export default async function activate(orca: OrcaWorkerApi) {
     orca.panels.handle(name, async (input: any) => {
       if (input?.lang) {
         setLang(String(input.lang))
+        if (input.lang !== lang) {
+          lang = String(input.lang)
+          await orca.storage.set('lang', lang)
+        }
       }
       try {
         return await run(input ?? {})
