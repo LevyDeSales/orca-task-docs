@@ -101,7 +101,7 @@ test('the messages are Korean after the board was shown in Korean', async () => 
 })
 
 test('no workspace, or a remote one, says so and writes nothing', async () => {
-  for (const [current, message] of [[null, /Open a project first/], ['w3', /Remote workspaces/]] as const) {
+  for (const [current, message] of [[null, /did not say which project or bot is in front/], ['w3', /Remote workspaces/]] as const) {
     const { host, worker } = setup(current)
     assert.match(String(await (await worker).command('board.open')), message)
     assert.match(String(await (await worker).command('board.open')), message)

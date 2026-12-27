@@ -54,9 +54,9 @@ Task Docs is a `trusted-worker` plugin: it runs its own code with your user acco
    orca plugin dev load .
    ```
 
-2. Press **Task Docs** in the status bar, at the bottom of Orca's window. It opens the board file of the project you are in; **Task Docs: open the task board** in the command palette does the same.
+2. Press **Task Docs** in the status bar, at the bottom of Orca's window. It opens the board of the project or bot you are in, and nothing else; **Task Docs: open the task board** in the command palette does the same.
 
-   It takes a `.taskboard` file at the top of the current workspace (`board.taskboard` first), or else of the original checkout, and shows that workspace. If there is none and the project has no tasks, the button goes to a board file in another project, switching to it, and shows the board you chose last (or the [list](#choose-a-board)). Nothing is written. Otherwise the button reads **Task Docs: create board?**: press it again within 10 seconds to create an empty board file named after the board's title, such as `my-project task board.taskboard`. Nothing is created by the first press.
+   It takes a `.taskboard` file at the top of the current workspace (`board.taskboard` first), or else of the same project's original checkout, and shows that workspace. A board of another project or bot is never opened from here, even when it is already open. If there is none, the button reads **Task Docs: create board?**: press it again within 10 seconds to create an empty board file named after the board's title, such as `my-project task board.taskboard`. Nothing is created by the first press.
 
    By hand it works too: create an empty file whose name ends in `.taskboard`, and open it in Orca. Its content is never used.
 
@@ -74,10 +74,11 @@ The **+** menu names its new board `untitled.taskboard`: Orca chooses that name 
 
 What you see when the board opens:
 
-1. what you chose last in the project you are in;
-2. else the tasks of that project (its original checkout, from any worktree);
-3. else what you chose last anywhere;
-4. else a list of the boards, to open with one press.
+1. what you chose last in the project or bot you are in;
+2. else the tasks of that project (its original checkout, from any worktree) or bot;
+3. else that place itself, with the other boards to open with one press.
+
+A choice made in one place is never shown in another by itself. Only when Orca says nothing is in front does the board show what you chose last anywhere.
 
 To look around first, open [examples/board.taskboard](examples/board.taskboard) with the `examples` folder as its own project.
 

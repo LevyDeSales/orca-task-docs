@@ -1,7 +1,7 @@
 // Every place a board can be shown from: the projects' workspaces, and the folders of Orca's bots.
 import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { COLUMNS_FILE } from './store'
 
@@ -76,6 +76,12 @@ function bots(): Source[] {
   })
 }
 
+/** Inside `~/.orca/bots`, where Orca keeps its bots. */
+export function isBotFolder(path: string): boolean {
+  const home = join(homedir(), '.orca', 'bots')
+  return path === home || path.startsWith(home + sep)
+}
+
 /** `workspaces` are the local ones; `all` includes those on other hosts. */
 export type Found = { sources: Source[]; workspaces: Workspace[]; all: Workspace[] }
 
@@ -89,7 +95,11 @@ export async function findSources(orca: Pick<OrcaWorkerApi, 'host'>): Promise<Fo
     orca.host.call('project.list')
   ])
   const local = workspaces.filter((row) => isLocal(row.hostId))
+  // A bot's folder can also be a workspace of its own: it is listed once, as the bot.
   const sources = local.flatMap((row): Source[] => {
+    if (isBotFolder(row.path)) {
+      return []
+    }
     const project = projects.find((candidate) => candidate.id === row.projectId && isLocal(candidate.hostId))
     const original = !project || row.path === project.path
     const board = hasBoard(row.path)

@@ -1,9 +1,9 @@
-// The status bar item and the palette command that open the current project's board.
+// The status bar item and the palette command that open the board of the project or bot in front.
 import { readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { setLang, t } from './lang'
-import { findSources, hasTasks, isLocal, type Workspace } from './sources'
+import { isLocal } from './sources'
 
 export const OPEN_COMMAND = 'board.open'
 export const ITEM = 'open-board'
@@ -12,11 +12,8 @@ const SUFFIX = '.taskboard'
 /** A second press within this long creates the board the first press offered. */
 export const CONFIRM_MS = 10_000
 const LABEL = 'Task Docs'
-/** The source the owner chose last, in any project. */
+/** The source the owner chose last, in any project; used only when nothing is in front. */
 export const LAST = 'last'
-/** What the board the button is about to open should show; read once, and only this soon. */
-export const NEXT = 'next'
-export const NEXT_MS = 15_000
 
 /** A new board's file name: the title the board shows, without what a file name cannot hold. */
 export function boardFileName(project: string): string {
@@ -59,38 +56,12 @@ export function registerBoardEntry(orca: OrcaWorkerApi): void {
     return show(LABEL, 'neutral', t('Open the task board', '작업 보드 열기'))
   }
 
+  /** Opens the board file in its tab, in front; only another checkout of the same project is shown first. */
   async function openBoardFile(workspaceId: string, path: string, switching: boolean): Promise<void> {
     if (switching) {
       await orca.host.call('workspace.open', { workspaceId })
     }
     await orca.host.call('editor.open', { workspaceId, path })
-  }
-
-  /**
-   * From a project without tasks, a board file somewhere else, showing what was chosen last or,
-   * the first time, the list to choose from. Nothing is written.
-   */
-  async function elsewhere(): Promise<boolean> {
-    const { sources, workspaces } = await findSources(orca)
-    const boards = sources.filter((source) => source.board)
-    const files = workspaces.flatMap((row) => {
-      const path = findBoard(row.path)
-      return path ? [{ row, path }] : []
-    })
-    if (!boards.length || !files.length) {
-      return false
-    }
-    const chosen = await orca.storage.get(LAST)
-    const source = boards.find(({ id }) => id === chosen)
-    const rank = ({ row }: { row: Workspace }) =>
-      row.id === source?.id ? 0
-      : source?.projectId && row.projectId === source.projectId ? 1
-      : boards.some(({ id }) => id === row.id) ? 2
-      : 3
-    const [target] = files.sort((a, b) => rank(a) - rank(b))
-    await orca.storage.set(NEXT, { source: source?.id ?? (boards.length === 1 ? boards[0]!.id : ''), at: Date.now() })
-    await openBoardFile(target!.row.id, target!.path, true)
-    return true
   }
 
   async function open(): Promise<string | undefined> {
@@ -105,7 +76,8 @@ export function registerBoardEntry(orca: OrcaWorkerApi): void {
       (row) => row.projectId === here?.projectId && isLocal(row.hostId) && row.path === project?.path
     )
     const own = here && isLocal(here.hostId) ? [here, original].filter((row) => !!row) : []
-    // This workspace's board, or the one in the project's original checkout.
+    // This workspace's board, or the one in the project's original checkout. Never a board of
+    // another project or bot: the button is about the place in front.
     for (const workspace of own) {
       const path = findBoard(workspace.path)
       if (path) {
@@ -114,13 +86,12 @@ export function registerBoardEntry(orca: OrcaWorkerApi): void {
         return undefined
       }
     }
-    if (!own.some((row) => hasTasks(row.path)) && (await elsewhere())) {
-      await reset()
-      return undefined
-    }
     if (!here) {
       await reset()
-      return t('Open a project first, then press Task Docs.', '프로젝트를 먼저 연 다음 Task Docs를 누르세요.')
+      return t(
+        'Orca did not say which project or bot is in front. Click inside it, then press Task Docs again.',
+        'Orca가 앞에 있는 프로젝트나 봇을 알려 주지 않았습니다. 그 안을 한 번 클릭한 다음 Task Docs를 다시 누르세요.'
+      )
     }
     if (!isLocal(here.hostId)) {
       await reset()
