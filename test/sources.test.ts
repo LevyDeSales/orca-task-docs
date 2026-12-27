@@ -76,13 +76,16 @@ test('a tasks folder with no main task in it is not listed as a board', async ()
   assert.equal(board.places.find(({ id }) => id === 'empty')!.board, false)
 })
 
-test('a project without tasks asks to choose; the choice then holds wherever there are none', async () => {
+test('a project without tasks shows itself, offers the others, and keeps what is chosen there', async () => {
   bot('jobs', 'Sample Jobs')
   const storage: Record<string, any> = {}
   const worker = await setup('empty', storage).worker
   const first = await load(worker)
-  assert.deepEqual([first.place.id, first.exists, first.tasks.length], ['', false, 0])
-  assert.equal(((await worker.request('board.load', { workspaceId: '', rev: first.rev })) as Board).unchanged, true)
+  assert.deepEqual([first.place.id, first.exists, first.tasks.length], ['empty', false, 0])
+  assert.ok(first.places.some(({ id, board }) => id === 'bot:jobs' && board))
+  const list = await load(worker, { workspaceId: '' })
+  assert.equal(list.place.id, '')
+  assert.equal(((await worker.request('board.load', { workspaceId: '', rev: list.rev })) as Board).unchanged, true)
 
   await worker.request('place.set', { workspaceId: 'bot:jobs' })
   const chosen = await load(worker, { workspaceId: 'bot:jobs' })
@@ -90,10 +93,10 @@ test('a project without tasks asks to choose; the choice then holds wherever the
   assert.equal(chosen.tasks[0]!.fields.title, 'Sample job')
   assert.equal(chosen.dir, at('.orca/bots/jobs/tasks'))
   assert.equal((await load(worker)).place.id, 'bot:jobs')
-  // With nothing in front, as in a bot's own space, the last choice.
-  for (const current of ['empty', null]) {
-    assert.equal((await load(await setup(current, { last: 'bot:jobs' }).worker)).place.id, 'bot:jobs')
-  }
+  // Chosen in one place, it is not shown in another by itself.
+  assert.equal((await load(await setup('empty', { last: 'bot:jobs' }).worker)).place.id, 'empty')
+  // Only with nothing in front, the last choice.
+  assert.equal((await load(await setup(null, { last: 'bot:jobs' }).worker)).place.id, 'bot:jobs')
 })
 
 test('a project shows its own tasks until another board is chosen there', async () => {
@@ -115,24 +118,15 @@ test('a bot board is read and written in its own folder; nothing else is reachab
   }
 })
 
-test('the button, from a project without tasks, opens a board file elsewhere and creates nothing', async () => {
+test('the button never goes to a board of another project or bot', async () => {
   bot('jobs')
   fs.writeFileSync(at('demo', 'board.taskboard'), '')
-  const { host, worker } = setup('empty', { last: 'bot:jobs' })
-  assert.equal(await (await worker).command('board.open'), undefined)
-  assert.deepEqual(calls(host, 'workspace.open'), [{ workspaceId: 'demo' }])
-  assert.deepEqual(calls(host, 'editor.open'), [{ workspaceId: 'demo', path: 'board.taskboard' }])
+  fs.writeFileSync(at('.orca/bots/jobs', 'untitled.taskboard'), '')
+  const { host, worker } = setup('empty', { last: 'bot:jobs', 'place:p0': 'bot:jobs' })
+  assert.match(String(await (await worker).command('board.open')), /Press again to create "Empty task board\.taskboard"/)
+  assert.deepEqual(calls(host, 'workspace.open'), [])
+  assert.deepEqual(calls(host, 'editor.open'), [])
   assert.deepEqual(fs.readdirSync(at('empty')), [])
-})
-
-test('the board the button opens shows the last choice, once, not the tasks beside it', async () => {
-  bot('jobs')
-  fs.writeFileSync(at('demo', 'board.taskboard'), '')
-  const worker = await setup('demo', { next: { source: 'bot:jobs', at: Date.now() } }).worker
-  assert.equal((await load(worker)).place.id, 'bot:jobs')
-  assert.equal((await load(worker)).place.id, 'demo')
-  const late = await setup('demo', { next: { source: 'bot:jobs', at: Date.now() - 60_000 } }).worker
-  assert.equal((await load(late)).place.id, 'demo')
 })
 
 test('the button, with a board file here but no tasks, opens it where it is', async () => {
@@ -142,6 +136,63 @@ test('the button, with a board file here but no tasks, opens it where it is', as
   await (await worker).command('board.open')
   assert.deepEqual(calls(host, 'workspace.open'), [])
   assert.deepEqual(calls(host, 'editor.open'), [{ workspaceId: 'empty', path: 'board.taskboard' }])
+})
+
+test('from inside a bot, the button opens that bot\'s board and the board shows that bot', async () => {
+  bot('jobs', 'Sample Jobs')
+  bot('chef', 'Chef')
+  fs.writeFileSync(at('.orca/bots/jobs', 'untitled.taskboard'), '')
+  fs.writeFileSync(at('.orca/bots/chef', 'board.taskboard'), '')
+  // Orca shows a bot's space as a folder workspace of its own.
+  const folder = (id: string, name: string, path: string) => ({ id, kind: 'folder', name, projectId: null, path: at(path), branch: null, hostId: 'local' })
+  const host = mockHost({
+    storage: { last: 'bot:jobs' },
+    results: {
+      'workspace.readContext': { workspaceId: 'folder:chef', branch: '', displayName: 'Chef', terminals: [] },
+      'workspace.list': { workspaces: [row('demo', 'p1', 'demo'), folder('folder:jobs', 'Sample Jobs', '.orca/bots/jobs'), folder('folder:chef', 'Chef', '.orca/bots/chef')], truncated: false },
+      'project.list': { projects: [{ id: 'p1', name: 'Demo', kind: 'git', hostId: 'local', path: at('demo') }], truncated: false },
+      'workspace.open': { opened: true },
+      'editor.open': { opened: true },
+      'statusBar.update': { ok: true }
+    }
+  })
+  const worker = await mountWorker(main, { host })
+  assert.equal(await worker.command('board.open'), undefined)
+  assert.deepEqual(calls(host as any, 'workspace.open'), [])
+  assert.deepEqual(calls(host as any, 'editor.open'), [{ workspaceId: 'folder:chef', path: 'board.taskboard' }])
+  const board = await load(worker)
+  assert.equal(board.place.id, 'bot:chef')
+  assert.equal(board.tasks[0]!.fields.title, 'Sample job')
+  // Each bot is listed once, as a bot, even when its folder is also a workspace.
+  assert.deepEqual(board.places.map(({ id }) => id), ['demo', 'bot:chef', 'bot:jobs'])
+})
+
+test('a bot without tasks shows itself, never the board chosen last elsewhere', async () => {
+  bot('jobs')
+  fs.mkdirSync(at('.orca/bots/quiet'), { recursive: true })
+  const folder = { id: 'folder:quiet', kind: 'folder', name: 'Quiet', projectId: null, path: at('.orca/bots/quiet'), branch: null, hostId: 'local' }
+  const host = mockHost({
+    storage: { last: 'bot:jobs' },
+    results: {
+      'workspace.readContext': { workspaceId: 'folder:quiet', branch: '', displayName: 'Quiet', terminals: [] },
+      'workspace.list': { workspaces: [folder], truncated: false },
+      'project.list': { projects: [], truncated: false },
+      'statusBar.update': { ok: true }
+    }
+  })
+  const worker = await mountWorker(main, { host })
+  const board = await load(worker)
+  assert.deepEqual([board.place.id, board.place.kind, board.project, board.exists], ['folder:quiet', 'bot', 'Quiet', false])
+  assert.match(String(await worker.command('board.open')), /Press again to create "Quiet task board\.taskboard"/)
+})
+
+test('with nothing in front the button says so, and goes nowhere', async () => {
+  bot('jobs')
+  fs.writeFileSync(at('demo', 'board.taskboard'), '')
+  const { host, worker } = setup(null, { last: 'bot:jobs' })
+  assert.match(String(await (await worker).command('board.open')), /did not say which project or bot is in front/)
+  assert.deepEqual(calls(host, 'editor.open'), [])
+  assert.deepEqual(calls(host, 'workspace.open'), [])
 })
 
 test('with no board file anywhere the button still offers to create one here', async () => {

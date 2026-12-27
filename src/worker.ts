@@ -2,12 +2,12 @@ import { homedir } from 'node:os'
 import { join, sep } from 'node:path'
 import type { JsonValue, OrcaWorkerApi } from 'orca/worker'
 import { readAsset } from './assets'
-import { LAST, NEXT, NEXT_MS, registerBoardEntry } from './board-entry'
+import { LAST, registerBoardEntry } from './board-entry'
 import { DEFAULT_COLUMNS, sameText } from './columns'
 import { deliver, type Delivery } from './delivery'
 import { count, setLang, t } from './lang'
 import type { Board, Place, SavedEntry, Summary } from './protocol'
-import { findSources, hasTasks, isLocal, type Source, type Workspace as Row } from './sources'
+import { findSources, hasTasks, isBotFolder, isLocal, type Source, type Workspace as Row } from './sources'
 import {
   StoreError,
   addEntries,
@@ -80,17 +80,11 @@ export default async function activate(orca: OrcaWorkerApi) {
   const memory = (row: Row) => `place:${row.projectId ?? row.id}`
 
   /**
-   * What to show when the board does not say: what the button asked for, then what was chosen in
-   * this project, then its own tasks, then what was chosen last anywhere.
+   * What to show when the board does not say: what was chosen in the project or bot in front, then
+   * its own tasks, then that place itself, even without tasks. Only with nothing in front, what was
+   * chosen last anywhere: a board never shows another place's tasks by itself.
    */
   async function preferred(here: Row | undefined, sources: Source[]): Promise<string | undefined> {
-    const next = (await orca.storage.get(NEXT)) as { source: string; at: number } | null | undefined
-    if (next) {
-      await orca.storage.delete(NEXT)
-      if (Date.now() - next.at < NEXT_MS) {
-        return sources.find(({ id }) => id === next.source)?.id
-      }
-    }
     const shown = async (key: string) => {
       const id = await orca.storage.get(key)
       return sources.find((source) => source.id === id && source.board)?.id
@@ -99,9 +93,14 @@ export default async function activate(orca: OrcaWorkerApi) {
       sources.find((source) => source.projectId && source.projectId === here.projectId && source.original)?.path,
       here.path
     ].find((path) => path && hasTasks(path))
+    if (!here) {
+      return shown(LAST)
+    }
     return (
-      (here && (await shown(memory(here)))) ??
-      (own ? (sources.find(({ path }) => path === own)?.id ?? here!.id) : await shown(LAST))
+      (await shown(memory(here))) ??
+      (own ? sources.find(({ path }) => path === own)?.id : undefined) ??
+      sources.find(({ path }) => path === here.path)?.id ??
+      here.id
     )
   }
 
@@ -119,8 +118,8 @@ export default async function activate(orca: OrcaWorkerApi) {
       if (!isLocal(row.hostId)) {
         throw new StoreError('not_permitted', t('Remote workspaces are not supported yet.', '원격 작업공간은 아직 지원하지 않습니다.'))
       }
-      // A worktree without a board of its own, chosen all the same.
-      source = { id: row.id, kind: 'project', label: row.name, path: row.path, projectId: row.projectId, original: false, board: false }
+      // A worktree or a bot without a board of its own, chosen all the same.
+      source = { id: row.id, kind: isBotFolder(row.path) ? 'bot' : 'project', label: row.name, path: row.path, projectId: row.projectId, original: false, board: false }
     }
     const home = homedir()
     const place = ({ id, kind, label, path, board }: Source): Place => ({
